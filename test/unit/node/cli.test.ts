@@ -668,7 +668,7 @@ describe("cli", () => {
 
   it("should use existing if --reuse-window is set", async () => {
     const sessionSocket = path.join(tmpDirPath, "session-socket")
-    const server = await makeEditorSessionManagerServer(sessionSocket, new EditorSessionManager())
+    const { server } = await makeEditorSessionManagerServer(sessionSocket, new EditorSessionManager())
 
     const args: UserProvidedArgs = {}
     args["reuse-window"] = true
@@ -712,7 +712,7 @@ describe("cli", () => {
 
   it("should use existing if --new-window is set", async () => {
     const sessionSocket = path.join(tmpDirPath, "session-socket")
-    const server = await makeEditorSessionManagerServer(sessionSocket, new EditorSessionManager())
+    const { server } = await makeEditorSessionManagerServer(sessionSocket, new EditorSessionManager())
 
     const args: UserProvidedArgs = {}
     args["new-window"] = true
@@ -748,7 +748,7 @@ describe("cli", () => {
 
   it("should use existing if no unrelated flags are set, has positional, and socket is active", async () => {
     const sessionSocket = path.join(tmpDirPath, "session-socket")
-    const server = await makeEditorSessionManagerServer(sessionSocket, new EditorSessionManager())
+    const { server } = await makeEditorSessionManagerServer(sessionSocket, new EditorSessionManager())
 
     const args: UserProvidedArgs = {}
     expect(await shouldOpenInExistingInstance(args, sessionSocket)).toStrictEqual(undefined)
@@ -786,7 +786,7 @@ describe("cli", () => {
 
   it("should prefer matching sessions for only the first path", async () => {
     const sessionSocket = path.join(tmpDirPath, "session-socket")
-    const server = await makeEditorSessionManagerServer(sessionSocket, new EditorSessionManager())
+    const { server } = await makeEditorSessionManagerServer(sessionSocket, new EditorSessionManager())
     const client = new EditorSessionManagerClient(sessionSocket)
     await client.addSession({
       entry: {
