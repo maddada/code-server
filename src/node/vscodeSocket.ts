@@ -93,6 +93,8 @@ function isQueueOpenRequest(value: unknown): value is QueueOpenRequest {
     Array.isArray(request.pipeArgs.folderURIs) &&
     request.pipeArgs.folderURIs.every((uri) => typeof uri === "string") &&
     (request.pipeArgs.type !== "browseFolder" || request.pipeArgs.folderURIs.length === 1) &&
+    (request.pipeArgs.waitMarkerFilePath === undefined ||
+      (typeof request.pipeArgs.waitMarkerFilePath === "string" && request.pipeArgs.waitMarkerFilePath.length > 0)) &&
     (request.pipeArgs.type !== "promptEditor" ||
       (request.pipeArgs.fileURIs?.length === 1 &&
         typeof request.pipeArgs.waitMarkerFilePath === "string" &&

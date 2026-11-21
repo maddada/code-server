@@ -1,16 +1,17 @@
 import { field, logger } from "@coder/logger"
+import { promises as fs } from "fs"
 import http from "http"
 import * as os from "os"
 import * as path from "path"
 import { Disposable } from "../common/emitter"
-import { plural } from "../common/util"
+import { generateUuid, plural } from "../common/util"
 import { createApp, ensureAddress } from "./app"
 import { AuthType, DefaultedArgs, Feature, toCodeArgs, UserProvidedArgs } from "./cli"
-import { commit, version, vsRootPath } from "./constants"
+import { commit, tmpdir, version, vsRootPath } from "./constants"
 import { loadCustomStrings } from "./i18n"
 import { register } from "./routes"
 import { VSCodeModule } from "./routes/vscode"
-import { isDirectory, open } from "./util"
+import { isDirectory, isFile, isNodeJSErrnoException, open } from "./util"
 import { EditorSessionManagerClient, OpenCommandPipeArgs, sendOpenCommand } from "./vscodeSocket"
 import { linkVSCodeUserConfig } from "./vscodeUserConfig"
 import { wrapper } from "./wrapper"
@@ -82,8 +83,64 @@ const openCommandPipeArgs = async (args: DefaultedArgs): Promise<OpenCommandPipe
   return pipeArgs
 }
 
+/*
+ * CDXC:CodeEditor 2026-11-21 WHY:
+ * code-server 4.146.0 added --wait (code-server as EDITOR / GIT_EDITOR): the CLI
+ * writes a marker file, passes it as waitMarkerFilePath, and returns once the
+ * workbench deletes it when the opened files are closed. Upstream wrote it into
+ * the single openInExistingInstance it had; Ghostex splits the open into
+ * openCommandPipeArgs, sendOpenCommand (which resolves only after the workbench
+ * answers) and the queued open, so the marker lives in these helpers and both
+ * the direct open and --queue-open honour --wait.
+ */
+const createWaitMarker = async (
+  args: DefaultedArgs,
+  pipeArgs: OpenCommandPipeArgs & { fileURIs: string[] },
+): Promise<string | undefined> => {
+  if (!args.wait) {
+    return undefined
+  }
+  if (pipeArgs.fileURIs.length === 0) {
+    throw new Error("--wait requires at least one file")
+  }
+  const marker = path.join(tmpdir, generateUuid(16))
+  await fs.mkdir(tmpdir, { recursive: true })
+  await fs.writeFile(marker, "")
+  pipeArgs.waitMarkerFilePath = marker
+  return marker
+}
+
+/** Removes a wait marker the workbench will never delete, without hiding the error that caused it. */
+const removeWaitMarker = async (marker: string | undefined): Promise<void> => {
+  if (!marker) {
+    return
+  }
+  try {
+    await fs.rm(marker)
+  } catch (rmError) {
+    if (!isNodeJSErrnoException(rmError) || rmError.code !== "ENOENT") {
+      logger.error("failed to clean up wait marker", field("error", rmError))
+    }
+  }
+}
+
+/** Code deletes the marker file once the opened files are closed. */
+const waitForMarkerRemoval = async (marker: string | undefined): Promise<void> => {
+  while (marker && (await isFile(marker))) {
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+  }
+}
+
 export const openInExistingInstance = async (args: DefaultedArgs, socketPath: string): Promise<void> => {
-  await sendOpenCommand(socketPath, await openCommandPipeArgs(args))
+  const pipeArgs = await openCommandPipeArgs(args)
+  const marker = await createWaitMarker(args, pipeArgs)
+  try {
+    await sendOpenCommand(socketPath, pipeArgs)
+  } catch (error) {
+    await removeWaitMarker(marker)
+    throw error
+  }
+  await waitForMarkerRemoval(marker)
 }
 
 export const queueOpenInExistingInstance = async (
@@ -97,12 +154,25 @@ export const queueOpenInExistingInstance = async (
   if (!filePath) {
     throw new Error("Please specify a file or folder to queue")
   }
-  await new EditorSessionManagerClient(sessionSocket).queueOpen({
-    filePath,
-    pipeArgs,
-    requestKey,
-    workspaceFolder,
-  })
+  const marker = await createWaitMarker(args, pipeArgs)
+  let status: "opened" | "replaced"
+  try {
+    status = await new EditorSessionManagerClient(sessionSocket).queueOpen({
+      filePath,
+      pipeArgs,
+      requestKey,
+      workspaceFolder,
+    })
+  } catch (error) {
+    await removeWaitMarker(marker)
+    throw error
+  }
+  // A newer open with the same request key took this one's place, so no workbench will ever delete its marker.
+  if (status === "replaced") {
+    await removeWaitMarker(marker)
+    return
+  }
+  await waitForMarkerRemoval(marker)
 }
 
 export const runCodeServer = async (

@@ -1,7 +1,9 @@
 import { promises as fs } from "fs"
+import * as http from "http"
 import * as path from "path"
 import { setDefaults, parse } from "../../../src/node/cli"
 import { loadCustomStrings } from "../../../src/node/i18n"
+import type { OpenCommandPipeArgs } from "../../../src/node/vscodeSocket"
 import { tmpdir } from "../../utils/helpers"
 
 // Mock the i18n module
@@ -171,6 +173,146 @@ describe("main", () => {
 
       // Verify that loadCustomStrings was called
       expect(mockedLoadCustomStrings).toHaveBeenCalledWith(nonExistentFile)
+    })
+  })
+
+  describe("openInExistingInstance", () => {
+    it("should wait for the file to be closed with --wait", async () => {
+      const file = path.join(tempDir, "git-rebase-todo")
+      await fs.writeFile(file, "")
+
+      // Stand in for the socket Code listens on for CLI requests.
+      let pipeArgs: OpenCommandPipeArgs | undefined
+      let onRequest = () => {}
+      const requested = new Promise<void>((resolve) => (onRequest = resolve))
+      const server = http.createServer((req, res) => {
+        let body = ""
+        req.on("data", (chunk) => (body += chunk))
+        req.on("end", () => {
+          pipeArgs = JSON.parse(body)
+          res.end()
+          onRequest()
+        })
+      })
+      const socketPath =
+        process.platform === "win32"
+          ? String.raw`\\.\pipe\vscode-${path.basename(tempDir)}`
+          : path.join(tempDir, "vscode.sock")
+      await new Promise<void>((resolve) => server.listen(socketPath, resolve))
+
+      // Run the wait loop's poll timer as soon as it has been scheduled.
+      const runNextPoll = async () => {
+        while (jest.getTimerCount() === 0) {
+          await fs.stat(tempDir)
+        }
+        jest.runOnlyPendingTimers()
+      }
+
+      jest.useFakeTimers()
+      try {
+        const args = await setDefaults(
+          parse([`--config=${path.join(tempDir, "config.yaml")}`, `--user-data-dir=${tempDir}`, "--wait", file]),
+        )
+        const mainModule = await import("../../../src/node/main")
+        let returned = false
+        const opening = mainModule.openInExistingInstance(args, socketPath).then(() => {
+          returned = true
+        })
+
+        await requested
+        expect(pipeArgs?.fileURIs).toStrictEqual([file])
+        const marker = pipeArgs?.waitMarkerFilePath
+        expect(marker).toBeDefined()
+        expect((await fs.stat(marker!)).isFile()).toBe(true)
+
+        // Still waiting while the file is open.
+        await runNextPoll()
+        await runNextPoll()
+        expect(returned).toBe(false)
+
+        // Code deletes the marker once the file is closed.
+        await fs.rm(marker!)
+        await runNextPoll()
+        await opening
+        expect(returned).toBe(true)
+      } finally {
+        jest.useRealTimers()
+        server.close()
+      }
+    })
+
+    /*
+     * Ghostex queues opens through code-server's session socket (--queue-open) until the
+     * matching workbench is ready. --wait rides along: the marker travels in the queued
+     * pipe args, and a request a newer open replaced gives its marker back at once.
+     */
+    const queueServer = async (status: "opened" | "replaced") => {
+      let request: { filePath: string; requestKey: string; pipeArgs: OpenCommandPipeArgs } | undefined
+      let onRequest = () => {}
+      const requested = new Promise<void>((resolve) => (onRequest = resolve))
+      const server = http.createServer((req, res) => {
+        let body = ""
+        req.on("data", (chunk) => (body += chunk))
+        req.on("end", () => {
+          request = JSON.parse(body)
+          res.setHeader("content-type", "application/json")
+          res.end(JSON.stringify({ status }))
+          onRequest()
+        })
+      })
+      const socketPath =
+        process.platform === "win32"
+          ? String.raw`\\.\pipe\code-server-queue-${status}-${path.basename(tempDir)}`
+          : path.join(tempDir, `queue-${status}.sock`)
+      await new Promise<void>((resolve) => server.listen(socketPath, resolve))
+      return { server, socketPath, requested, request: () => request }
+    }
+
+    it("should wait on a queued open with --wait until the file is closed", async () => {
+      const file = path.join(tempDir, "COMMIT_EDITMSG")
+      await fs.writeFile(file, "")
+      const queue = await queueServer("opened")
+      try {
+        const args = await setDefaults(
+          parse([`--config=${path.join(tempDir, "config.yaml")}`, `--user-data-dir=${tempDir}`, "--wait", file]),
+        )
+        const mainModule = await import("../../../src/node/main")
+        let returned = false
+        const opening = mainModule
+          .queueOpenInExistingInstance(args, queue.socketPath, "test-key", tempDir)
+          .then(() => (returned = true))
+        await queue.requested
+        expect(queue.request()?.filePath).toBe(file)
+        expect(queue.request()?.requestKey).toBe("test-key")
+        const marker = queue.request()?.pipeArgs.waitMarkerFilePath
+        expect(marker).toBeDefined()
+        expect((await fs.stat(marker!)).isFile()).toBe(true)
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        expect(returned).toBe(false)
+        await fs.rm(marker!)
+        await opening
+        expect(returned).toBe(true)
+      } finally {
+        queue.server.close()
+      }
+    })
+
+    it("should remove the marker of a queued --wait open that a newer open replaced", async () => {
+      const file = path.join(tempDir, "MERGE_MSG")
+      await fs.writeFile(file, "")
+      const queue = await queueServer("replaced")
+      try {
+        const args = await setDefaults(
+          parse([`--config=${path.join(tempDir, "config.yaml")}`, `--user-data-dir=${tempDir}`, "--wait", file]),
+        )
+        const mainModule = await import("../../../src/node/main")
+        await mainModule.queueOpenInExistingInstance(args, queue.socketPath, "test-key")
+        const marker = queue.request()?.pipeArgs.waitMarkerFilePath
+        expect(marker).toBeDefined()
+        await expect(fs.stat(marker!)).rejects.toThrow()
+      } finally {
+        queue.server.close()
+      }
     })
   })
 })

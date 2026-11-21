@@ -1,7 +1,7 @@
 Ghostex embedded editor integration on top of the upstream code-server patch series.
 
 diff --git a/lib/vscode/product.json b/lib/vscode/product.json
-index 64e1c4d2c64..4a9508fcc19 100644
+index dfa7a76a1fc..586a1b79bdc 100644
 --- a/lib/vscode/product.json
 +++ b/lib/vscode/product.json
 @@ -1,12 +1,12 @@
@@ -98,7 +98,7 @@ index 64e1c4d2c64..4a9508fcc19 100644
 +		"ariaKey": "code-server"
 +	},
 +	"quality": "stable",
-+	"codeServerVersion": "4.145.0",
++	"codeServerVersion": "4.146.0",
 +	"documentationUrl": "https://go.microsoft.com/fwlink/?LinkID=533484#vscode",
 +	"keyboardShortcutsUrlMac": "https://go.microsoft.com/fwlink/?linkid=832143",
 +	"keyboardShortcutsUrlWin": "https://go.microsoft.com/fwlink/?linkid=832145"
@@ -231,7 +231,7 @@ index 6b69d7c3d84..25520020ff9 100644
  	});
  })();
 diff --git a/lib/vscode/src/vs/platform/product/common/product.ts b/lib/vscode/src/vs/platform/product/common/product.ts
-index 477902d717c..6d20dbcb1c3 100644
+index 477902d717c..e6787c0e7c0 100644
 --- a/lib/vscode/src/vs/platform/product/common/product.ts
 +++ b/lib/vscode/src/vs/platform/product/common/product.ts
 @@ -88,8 +88,17 @@ else {
@@ -249,12 +249,12 @@ index 477902d717c..6d20dbcb1c3 100644
 +		 */
  		Object.assign(product, {
 -			version: '1.104.0-dev',
-+			version: pkg?.version ?? '1.145.0-dev',
++			version: pkg?.version ?? '1.146.0-dev',
  			nameShort: 'Code - OSS Dev',
  			nameLong: 'Code - OSS Dev',
  			applicationName: 'code-oss',
 diff --git a/lib/vscode/src/vs/platform/window/common/window.ts b/lib/vscode/src/vs/platform/window/common/window.ts
-index 7e31cd31c3a..eab3268d770 100644
+index 7865aba18c5..d2ccb3b1e69 100644
 --- a/lib/vscode/src/vs/platform/window/common/window.ts
 +++ b/lib/vscode/src/vs/platform/window/common/window.ts
 @@ -70,6 +70,7 @@ export interface IOpenWindowOptions extends IBaseOpenWindowsOptions {
