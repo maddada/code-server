@@ -1,3 +1,7 @@
+---
+description: "A comprehensive guide for developers to securely access and expose code-server. Learn about SSH port forwarding, Let's Encrypt, HTTPS and more."
+---
+
 <!-- prettier-ignore-start -->
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
@@ -25,6 +29,7 @@
   - [Preflight requests](#preflight-requests)
 - [Internationalization and customization](#internationalization-and-customization)
   - [Available keys and placeholders](#available-keys-and-placeholders)
+  - [App icon](#app-icon)
   - [Legacy flag](#legacy-flag)
 
 <!-- END doctoc generated TOC please keep comment here to allow auto update -->
@@ -58,13 +63,13 @@ There are several approaches to operating and exposing code-server securely:
 ### Port forwarding via SSH
 
 We highly recommend using [port forwarding via
-SSH](https://help.ubuntu.com/community/SSH/OpenSSH/PortForwarding) to access
+SSH](https://www.ssh.com/academy/ssh/tunneling-example) to access
 code-server. If you have an SSH server on your remote machine, this approach
 doesn't require any additional setup at all.
 
 The downside to SSH forwarding, however, is that you can't access code-server
 when using machines without SSH clients (such as iPads). If this applies to you,
-we recommend using another method, such as [Let's Encrypt](#let-encrypt) instead.
+we recommend using another method, such as [Let's Encrypt](#using-lets-encrypt-with-caddy) instead.
 
 > To work properly, your environment should have WebSockets enabled, which
 > code-server uses to communicate between the browser and server.
@@ -377,7 +382,7 @@ request path.
 HTTP servers should use relative URLs to avoid the need to be coupled to the
 absolute path at which they are served. This means you must [use trailing
 slashes on all paths with
-subpaths](https://blog.cdivilly.com/2019/02/28/uri-trailing-slashes).
+subpaths](https://web.archive.org/web/2023/https://blog.cdivilly.com/2019/02/28/uri-trailing-slashes).
 
 This reasoning is why the default behavior is to strip `/proxy/<port>` from the
 base path. If your application uses relative URLs and does not assume the
@@ -460,7 +465,7 @@ const config = {
 }
 ```
 
-3. Access app at `<code-server-root>/absproxy/5173/` e.g. `http://localhost:8080/absproxy/5173/
+3. Access app at `<code-server-root>/absproxy/5173/` e.g. `http://localhost:8080/absproxy/5173/`
 
 For additional context, see [this Github Issue](https://github.com/sveltejs/kit/issues/2958)
 
@@ -527,6 +532,28 @@ want to change the name, you can either:
 
 1. Set `--app-name` (potentially alongside `--i18n`)
 2. Use `--i18n` and hardcode the name in your strings
+
+### App icon
+
+The `--app-icon` flag replaces the code-server logo with a PNG or SVG file. The
+icon is used as the favicon of every page and as the icon of the installed PWA:
+
+```shell
+code-server --app-name "My Editor" --app-icon ~/.config/code-server/icon.svg
+```
+
+Or in the config file:
+
+```yaml
+app-name: My Editor
+app-icon: /home/coder/.config/code-server/icon.svg
+```
+
+A PNG must be at least 144x144 pixels, the smallest icon that browsers accept
+for an installable app; code-server refuses to start with a smaller one, a
+missing file, or any other file type. iOS does not use SVG files for home
+screen icons, so use a PNG of 180x180 pixels or larger if you add code-server to
+an iPhone or iPad home screen.
 
 ### Legacy flag
 

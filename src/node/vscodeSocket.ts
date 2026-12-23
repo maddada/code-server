@@ -9,7 +9,8 @@ import { errorHandler } from "./routes/errors"
 import { canConnect } from "./util"
 
 export interface EditorSessionEntry {
-  workspace: {
+  // Not set for a window that has no folder open.
+  workspace?: {
     id: string
     folders: {
       uri: {
@@ -269,7 +270,7 @@ export class EditorSessionManager {
       }
       const candidatePath = normalizeWorkspacePath(filePath)
       const separator = process.platform === "win32" ? "/" : path.sep
-      const result = entry.workspace.folders.some((folder) => {
+      const result = (entry.workspace?.folders ?? []).some((folder) => {
         const folderPath = normalizeWorkspacePath(folder.uri.path)
         return candidatePath.startsWith(folderPath.endsWith(separator) ? folderPath : folderPath + separator)
       })
@@ -299,7 +300,7 @@ export class EditorSessionManager {
     const wanted = normalizeWorkspacePath(workspaceFolder)
     return Array.from(this.entries.values())
       .reverse() // Most recently registered first.
-      .filter((entry) => entry.workspace.folders.some((folder) => normalizeWorkspacePath(folder.uri.path) === wanted))
+      .filter((entry) => entry.workspace?.folders.some((folder) => normalizeWorkspacePath(folder.uri.path) === wanted))
   }
 
   deleteSession(socketPath: string): void {

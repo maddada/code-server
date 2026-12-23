@@ -2,6 +2,7 @@ import { Level, logger } from "@coder/logger"
 import { promises as fs } from "fs"
 import * as os from "os"
 import * as path from "path"
+import { AppIcon } from "../../../src/node/appIcon"
 import {
   UserProvidedArgs,
   bindAddrFromArgs,
@@ -25,7 +26,7 @@ import {
   EditorSessionManagerClient,
   makeEditorSessionManagerServer,
 } from "../../../src/node/vscodeSocket"
-import { clean, useEnv, tmpdir, listenOn } from "../../utils/helpers"
+import { clean, useEnv, tmpdir, listenOn, pngHeader } from "../../utils/helpers"
 
 // The parser should not set any defaults so the caller can determine what
 // values the user actually set. These are only set after explicitly calling
@@ -277,6 +278,16 @@ describe("parser", () => {
     expect(() => parse(["--log", "invalid"])).toThrowError(/--log valid values: \[trace, debug, info, warn, error\]/)
   })
 
+  it("should parse cookie-max-age-seconds and reject non-positive values", () => {
+    expect(parse(["--cookie-max-age-seconds", "3600"])).toEqual({ "cookie-max-age-seconds": 3600 })
+    expect(() => parse(["--cookie-max-age-seconds", "0"])).toThrowError(
+      /--cookie-max-age-seconds must be a positive number/,
+    )
+    expect(() => parse(["--cookie-max-age-seconds=abc"])).toThrowError(
+      /--cookie-max-age-seconds must be a positive number/,
+    )
+  })
+
   it("should error if idle-timeout-seconds is too low", () => {
     expect(() => parse(["--idle-timeout-seconds=60"])).toThrowError(
       /--idle-timeout-seconds must be greater than 60 seconds/,
@@ -395,6 +406,18 @@ describe("parser", () => {
       "app-name": "My App",
       "welcome-text": "Welcome!",
     })
+  })
+
+  it("should read the app-icon", async () => {
+    const icon = path.join(await tmpdir("cli-app-icon"), "ICON.PNG")
+    await fs.writeFile(icon, pngHeader(300, 200))
+    expect(parse(["--app-icon", icon])).toEqual({ "app-icon": new AppIcon(icon, "image/png", "300x200") })
+  })
+
+  it("should name the config file when the app-icon is invalid", async () => {
+    expect(() => parseConfigFile("app-icon: /missing/icon.svg", "/fake-config-path")).toThrow(
+      /^error reading \/fake-config-path: --app-icon \/missing\/icon.svg cannot be read/,
+    )
   })
 
   it("should use env var github token", async () => {
@@ -779,6 +802,42 @@ describe("cli", () => {
 
     args.port = 8081
     expect(await shouldOpenInExistingInstance(args, sessionSocket)).toStrictEqual(undefined)
+
+    server.close()
+    vscodeSockets.close()
+  })
+
+  it("should use existing if a window with no folder is also open", async () => {
+    const sessionSocket = path.join(tmpDirPath, "session-socket")
+    const server = await makeEditorSessionManagerServer(sessionSocket, new EditorSessionManager())
+
+    const client = new EditorSessionManagerClient(sessionSocket)
+    const socketPath = path.join(tmpDirPath, "socket")
+    await client.addSession({
+      entry: {
+        workspace: {
+          id: "aaa",
+          folders: [
+            {
+              uri: {
+                path: "/aaa",
+              },
+            },
+          ],
+        },
+        socketPath,
+      },
+    })
+    // Code sends no workspace for a window with no folder open.
+    await client.addSession({
+      entry: {
+        socketPath: path.join(tmpDirPath, "socket-no-folder"),
+      },
+    })
+    const vscodeSockets = listenOn(socketPath)
+
+    const args: UserProvidedArgs = { "reuse-window": true, _: ["/aaa/file"] }
+    await expect(shouldOpenInExistingInstance(args, sessionSocket)).resolves.toStrictEqual(socketPath)
 
     server.close()
     vscodeSockets.close()

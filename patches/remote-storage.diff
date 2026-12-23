@@ -84,7 +84,7 @@ Index: code-server/lib/vscode/src/vs/server/node/serverEnvironmentService.ts
 ===================================================================
 --- code-server.orig/lib/vscode/src/vs/server/node/serverEnvironmentService.ts
 +++ code-server/lib/vscode/src/vs/server/node/serverEnvironmentService.ts
-@@ -66,6 +66,7 @@ export const serverOptions: OptionDescri
+@@ -64,6 +64,7 @@ export const serverOptions: OptionDescri
  	'disable-experiments': OPTIONS['disable-experiments'],
  	'disable-workspace-trust': OPTIONS['disable-workspace-trust'],
  	'file-watcher-polling': { type: 'string', deprecates: ['fileWatcherPolling'] },
@@ -92,7 +92,7 @@ Index: code-server/lib/vscode/src/vs/server/node/serverEnvironmentService.ts
  	'log': OPTIONS['log'],
  	'logsPath': OPTIONS['logsPath'],
  	'force-disable-user-env': OPTIONS['force-disable-user-env'],
-@@ -212,6 +213,7 @@ export interface ServerParsedArgs {
+@@ -211,6 +212,7 @@ export interface ServerParsedArgs {
  	'logsPath'?: string;
  
  	'force-disable-user-env'?: boolean;
@@ -104,7 +104,7 @@ Index: code-server/lib/vscode/src/vs/server/node/serverServices.ts
 ===================================================================
 --- code-server.orig/lib/vscode/src/vs/server/node/serverServices.ts
 +++ code-server/lib/vscode/src/vs/server/node/serverServices.ts
-@@ -106,6 +106,10 @@ import { McpManagementChannel } from '..
+@@ -107,6 +107,10 @@ import { McpManagementChannel } from '..
  import { AllowedMcpServersService } from '../../platform/mcp/common/allowedMcpServersService.js';
  import { IMcpGalleryManifestService } from '../../platform/mcp/common/mcpGalleryManifest.js';
  import { McpGalleryManifestIPCService } from '../../platform/mcp/common/mcpGalleryManifestServiceIpc.js';
@@ -115,8 +115,8 @@ Index: code-server/lib/vscode/src/vs/server/node/serverServices.ts
  import { SANDBOX_HELPER_CHANNEL_NAME, SandboxHelperChannel } from '../../platform/sandbox/common/sandboxHelperIpc.js';
  import { SandboxHelperService } from '../../platform/sandbox/node/sandboxHelper.js';
  
-@@ -244,6 +248,21 @@ export async function setupServerService
- 	services.set(IMcpGatewayService, new SyncDescriptor(McpGatewayService));
+@@ -242,6 +246,21 @@ export async function setupServerService
+ 	services.set(INativeMcpDiscoveryHelperService, new SyncDescriptor(NativeMcpDiscoveryHelperService));
  
  	const instantiationService: IInstantiationService = new InstantiationService(services);
 +	// Reuse the Electron storage service on the remote. The server has no
@@ -137,7 +137,7 @@ Index: code-server/lib/vscode/src/vs/server/node/serverServices.ts
  	services.set(ILanguagePackService, instantiationService.createInstance(NativeLanguagePackService));
  
  	const ptyHostStarter = instantiationService.createInstance(
-@@ -446,6 +465,7 @@ export async function setupServerService
+@@ -438,6 +457,7 @@ export async function setupServerService
  
  		const languagePackChannel = ProxyChannel.fromService<RemoteAgentConnectionContext>(accessor.get(ILanguagePackService), disposables);
  		socketServer.registerChannel('languagePacks', languagePackChannel);
@@ -149,7 +149,7 @@ Index: code-server/lib/vscode/src/vs/server/node/webClientServer.ts
 ===================================================================
 --- code-server.orig/lib/vscode/src/vs/server/node/webClientServer.ts
 +++ code-server/lib/vscode/src/vs/server/node/webClientServer.ts
-@@ -451,7 +451,8 @@ export class WebClientServer {
+@@ -474,7 +474,8 @@ export class WebClientServer {
  			folderUri: resolveWorkspaceURI(this._environmentService.args['default-folder']),
  			workspaceUri: resolveWorkspaceURI(this._environmentService.args['default-workspace']),
  			productConfiguration,

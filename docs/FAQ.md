@@ -1,3 +1,7 @@
+---
+description: "Answers to all your FAQs: Learn how to expose code-server, use it on an iPad, install extensions, debug issues and more."
+---
+
 <!-- prettier-ignore-start -->
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
@@ -194,7 +198,7 @@ strongly discourage you from doing so since this is [against their Terms of Use]
 For further information, see [this
 discussion](https://github.com/microsoft/vscode/issues/31168#issue-244533026)
 regarding the use of the Microsoft URLs in forks, as well as [VSCodium's
-docs](https://github.com/VSCodium/vscodium/blob/master/DOCS.md#extensions--marketplace).
+docs](https://github.com/VSCodium/vscodium/blob/master/docs/extensions.md#marketplace).
 
 ## Where are extensions stored?
 
@@ -461,7 +465,7 @@ Theia doesn't allow you to reuse your existing VS Code config.
 ## What's the difference between code-server and OpenVSCode-Server?
 
 code-server and OpenVSCode-Server both allow you to access VS Code via a
-browser. OpenVSCode-Server is a direct fork of VS Code with changes comitted
+browser. OpenVSCode-Server is a direct fork of VS Code with changes committed
 directly while code-server pulls VS Code in via a submodule and makes changes
 via patch files.
 

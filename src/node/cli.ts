@@ -3,6 +3,7 @@ import * as crypto from "crypto"
 import { promises as fs } from "fs"
 import { load } from "js-yaml"
 import * as path from "path"
+import { AppIcon } from "./appIcon"
 import { expandTilde, generateCertificate, generatePassword, paths, splitOnFirstEquals } from "./util"
 import { EditorSessionManagerClient } from "./vscodeSocket"
 
@@ -61,6 +62,7 @@ export interface UserProvidedCodeArgs {
   "open-request-key"?: string
   "open-workspace-folder"?: string
   "cookie-suffix"?: string
+  "cookie-max-age-seconds"?: number
   "link-protection-trusted-domains"?: string[]
   // locale is used by both VS Code and code-server.
   locale?: string
@@ -101,6 +103,7 @@ export interface UserProvidedArgs extends UserProvidedCodeArgs {
   "ignore-last-opened"?: boolean
   verbose?: boolean
   "app-name"?: string
+  "app-icon"?: AppIcon
   "welcome-text"?: string
   "abs-proxy-base-path"?: string
   "link-vscode-user-config"?: boolean
@@ -137,17 +140,19 @@ type OptionType<T> = T extends boolean
   ? "boolean"
   : T extends OptionalString
     ? typeof OptionalString
-    : T extends LogLevel
-      ? typeof LogLevel
-      : T extends AuthType
-        ? typeof AuthType
-        : T extends number
-          ? "number"
-          : T extends string
-            ? "string"
-            : T extends string[]
-              ? "string[]"
-              : "unknown"
+    : T extends AppIcon
+      ? typeof AppIcon
+      : T extends LogLevel
+        ? typeof LogLevel
+        : T extends AuthType
+          ? typeof AuthType
+          : T extends number
+            ? "number"
+            : T extends string
+              ? "string"
+              : T extends string[]
+                ? "string[]"
+                : "unknown"
 
 export type Options<T> = {
   [P in keyof T]: Option<OptionType<T[P]>>
@@ -202,6 +207,12 @@ export const options: Options<Required<UserProvidedArgs>> = {
     description:
       "Adds a suffix to the cookie. This can prevent a collision of cookies for subdomains, making them explixit. \n" +
       "Without this flag, no suffix is used. This can also be set with CODE_SERVER_COOKIE_SUFFIX set to any string.",
+  },
+  "cookie-max-age-seconds": {
+    type: "number",
+    description:
+      "Keep the login cookie for this many seconds so you stay logged in after closing the browser. \n" +
+      "Without this flag the cookie only lasts for the browser session.",
   },
   "disable-file-downloads": {
     type: "boolean",
@@ -335,6 +346,11 @@ export const options: Options<Required<UserProvidedArgs>> = {
     short: "an",
     description:
       "Will replace the {{app}} placeholder in any strings, which by default includes the title bar and welcome message",
+  },
+  "app-icon": {
+    type: AppIcon,
+    path: true,
+    description: "Path to a PNG or SVG file to use as the favicon and PWA icon in place of the code-server logo.",
   },
   "welcome-text": {
     type: "string",
@@ -499,6 +515,10 @@ export const parse = (
         throw new Error("--idle-timeout-seconds must be greater than 60 seconds.")
       }
 
+      if (key === "cookie-max-age-seconds" && !(Number(value) > 0)) {
+        throw new Error("--cookie-max-age-seconds must be a positive number of seconds.")
+      }
+
       if (option.type === OptionalString && value === "false") {
         continue
       }
@@ -525,6 +545,13 @@ export const parse = (
           break
         case OptionalString:
           ;(args[key] as OptionalString) = new OptionalString(value)
+          break
+        case AppIcon:
+          try {
+            ;(args[key] as AppIcon) = AppIcon.read(value)
+          } catch (e: any) {
+            throw error(e.message)
+          }
           break
         default: {
           if (!Object.values(option.type).includes(value)) {

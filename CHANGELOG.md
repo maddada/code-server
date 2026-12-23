@@ -22,6 +22,93 @@ Code v99.99.999
 
 ## Unreleased
 
+Code v1.151.0
+
+### Fixed
+
+- A malformed session cookie that looks like a password hash no longer makes
+  every request fail with a 500. It is now treated as an invalid cookie.
+
+### Changed
+
+- Update to Code 1.151.0
+- Cookies will now set `Secure` if the `Forwarded` or `X-Forwarded-Proto`
+  headers indicate `https`, and will not be set when those headers indicate
+  `http`. If those headers are missing or malformed, then `Secure` is set only
+  when code-server itself is handling https (essentially, when using
+  `--cert`). If you find code-server is or is not setting `Secure` as expected
+  with your reverse proxy, check your forwarding headers.
+- When checking argon2 hashes in the login cookie against the plain text
+  password, if the hash has different parameters than expected, the hash is
+  rejected. This is only the case when using a plain text password; hashed
+  passwords are not affected.
+
+## [4.150.0](https://github.com/coder/code-server/releases/tag/v4.150.0) - 2026-12-10
+
+Code v1.150.0
+
+### Changed
+
+- Update to Code 1.150.0
+
+## [4.149.1](https://github.com/coder/code-server/releases/tag/v4.149.1) - 2026-12-09
+
+Code v1.149.1
+
+### Changed
+
+- Update to Code 1.149.1
+
+### Added
+
+- New flag `--app-icon` that sets the favicon and PWA icon from a PNG or SVG
+  file, so an instance renamed with `--app-name` can show a matching icon.
+
+### Fixed
+
+- When the inner code-server process is killed by signal, exit with 128+signal
+  instead of zero.
+- Previously, when using `--proxy-domain`, code-server could mistakenly think a
+  domain like `vscode.example.com` was a sub-domain of a proxy domain like
+  `{{port}}.code.example.com`, causing it to send a cookie set to
+  `code.example.com` which the browser rejects on `vscode.example.com`. The
+  sub-domain matching has been fixed and now code-server will correctly set the
+  domain in this scenario to `vscode.example.com`.
+- The install script did not correctly detect if the npm prefix was writable and
+  was always escalating to sudo. It now only does this if the npm prefix is
+  actually unwritable.
+
+## [4.149.0](https://github.com/coder/code-server/releases/tag/v4.149.0) - 2026-12-06
+
+Code v1.149.0
+
+### Added
+
+- New flag `--cookie-max-age-seconds` that allows persisting the cookie beyond a
+  single session.
+
+### Changed
+
+- Update to Code 1.149.0
+- Paths proxied through the path proxy (`/proxy/{port number}/{path}`) will now
+  be normalized before being proxied to the application on that port.
+- When opening a file from an external command line, code-server looks for an
+  existing window that has a folder open which contains that file and opens it
+  there. If no windows contain the file it would error. Now, before erroring
+  code-server will first check if there is a window open that has no folder
+  open, and use that window as a fallback to open the file.
+
+### Fixed
+
+- Fix a race when opening a remote workspace for the first time that caused the
+  file explorer to be empty.
+- Quoted hosts in the `Forwarded` header will now work.
+- Fix a race that could cause code-server to think it was inactive despite
+  having web sockets actively connected. This affected both the sentinel file
+  and the idle timeout.
+
+## [4.146.0](https://github.com/coder/code-server/releases/tag/v4.146.0) - 2026-11-20
+
 Code v1.146.0
 
 ### Changed
@@ -44,6 +131,9 @@ Code v1.146.0
   returning, so `code-server --wait` can be used as `EDITOR` or `GIT_EDITOR`.
   Before, code-server's own script failed with `Unknown option --wait`, so this
   only worked when the integrated terminal found the `remote-cli` script first.
+- New flag `--cookie-max-age-seconds <seconds>` that keeps the login cookie for the given
+  time so you stay logged in after closing the browser. Without it the cookie
+  is still a session cookie.
 
 ### Fixed
 

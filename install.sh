@@ -64,7 +64,7 @@ macOS. When the detection method tries to pull a release from GitHub it will
 fall back to installing from npm when there is no matching release for the
 system's operating system and architecture.
 
-The standalone method will force installion using GitHub releases. It will not
+The standalone method will force installation using GitHub releases. It will not
 fall back to npm so on architectures without pre-built releases this will error.
 
 The installer will cache all downloaded assets into ~/.cache/code-server
@@ -431,7 +431,7 @@ install_npm() {
 
   if command_exists "$NPM_PATH"; then
     sh_c="sh_c"
-    if [ ! "${DRY_RUN-}" ] && [ ! -w "$(NPM_PATH config get prefix)" ]; then
+    if [ ! "${DRY_RUN-}" ] && [ ! -w "$("$NPM_PATH" config get prefix)" ]; then
       sh_c="sudo_sh_c"
     fi
     echoh "Installing with npm."

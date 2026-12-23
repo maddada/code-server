@@ -6,7 +6,7 @@ replicaCount: 1
 
 image:
   repository: codercom/code-server
-  tag: '4.145.2'
+  tag: '4.150.0'
   pullPolicy: Always
 
 # Specifies one or more secrets to be used when pulling images from a
@@ -145,6 +145,9 @@ persistence:
   annotations: {}
   # existingClaim: ""
   # hostPath: /data
+  # nfs: 
+  #   server:
+  #   path:
 
 lifecycle:
   enabled: false
@@ -235,4 +238,4 @@ extraConfigmapMounts: []
 extraPorts: []
   # - name: minecraft
   #   port: 25565
-  #   protocol: tcp
+  #   protocol: TCP

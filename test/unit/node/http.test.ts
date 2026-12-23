@@ -57,12 +57,12 @@ describe("http", () => {
       {
         origin: "http://localhost:8080",
         host: "",
-        expected: "no host headers",
+        expected: "host header is blank",
       },
       {
         origin: "http://localhost:8080",
         host: " ",
-        expected: "does not match",
+        expected: "host header is blank",
       },
       {
         origin: "http://localhost:8080",
@@ -146,9 +146,10 @@ describe("http", () => {
         ["host", test.host],
         ["x-forwarded-host", test.host],
         ["x-forwarded-host", `${test.host}, ${test.host}`],
-        ["forwarded", `for=127.0.0.1, host=${test.host}, proto=http`],
+        ["forwarded", `host=${test.host}, proto=http, for=127.0.0.1`],
         ["forwarded", `for=127.0.0.1;proto=http;host=${test.host}`],
         ["forwarded", `proto=http;host=${test.host}, for=127.0.0.1`],
+        ["forwarded", `for="127.0.0.1:8080";proto=http;host="${test.host}"`],
       ].forEach(([key, value]) => {
         it(`${test.origin} -> [${key}: ${value}]`, () => {
           const req = getMockReq({
@@ -240,6 +241,127 @@ describe("http", () => {
     })
   })
 
+  describe("getCookieOptions", () => {
+    const tests: {
+      // Used as the value for X-Forwarded-Proto if set.
+      xForward?: string | string[]
+      // Used as the value for Forwarded if set.
+      forward?: string | string[]
+      // Whether the cookie is expected to be secure.  If not set, default to
+      // true or false depending on whether the request itself is https or http.
+      secure?: boolean
+    }[] = [
+      // No headers, fall back to req.secure.
+      {},
+
+      // Invalid X-Forwarded-Proto, fall back to req.secure.
+      { xForward: "" },
+      { xForward: " " },
+      { xForward: "invalid" },
+
+      // Invalid X-Forwarded-Proto, and only the first header is used.  Fall
+      // back to req.secure.
+      { xForward: ["invalid", "https"] },
+      { xForward: ["", "https"] },
+      { xForward: [" ", "https"] },
+      { xForward: "invalid,https" },
+      { xForward: ",https" },
+      { xForward: " ,https" },
+
+      // Valid X-Forwarded-Proto, first value is used as-is.
+      { xForward: "https", secure: true },
+      { xForward: "HTTPS", secure: true },
+      { xForward: "http", secure: false },
+      { xForward: ["https", "http"], secure: true },
+      { xForward: ["http", "https"], secure: false },
+      { xForward: ["https", "invalid"], secure: true },
+      { xForward: ["https", ""], secure: true },
+      { xForward: ["https", " "], secure: true },
+      { xForward: "https,http", secure: true },
+      { xForward: "http,https", secure: false },
+      { xForward: "https,invalid", secure: true },
+      { xForward: "https,", secure: true },
+      { xForward: "https, ", secure: true },
+
+      // Invalid Forwarded, and only the first value and header is used.  Fall
+      // back to req.secure.
+      { forward: "proto=,proto=https" },
+      { forward: "proto= ,proto=https" },
+      { forward: "proto=;proto=https" },
+      { forward: "proto= ;proto=https" },
+      { forward: ["proto=", "proto=https"] },
+      { forward: ["proto= ", "proto=https"] },
+      { forward: 'proto="https' }, // No closing quote
+
+      // Valid Forwarded, and only the first value and header is used.
+      { forward: "proto=http", secure: false },
+      { forward: "proto=https", secure: true },
+      { forward: "proto=HTTPS", secure: true },
+      { forward: ["proto=https", "proto=http"], secure: true },
+      { forward: ["proto=http", "proto=https"], secure: false },
+      { forward: ["proto=https", "proto=invalid"], secure: true },
+      { forward: ["proto=https", "proto="], secure: true },
+      { forward: ["proto=https", "proto= "], secure: true },
+      { forward: "proto=https,proto=http", secure: true },
+      { forward: "proto=http,proto=https", secure: false },
+      { forward: "proto=https,proto=invalid", secure: true },
+      { forward: "proto=https;proto=http", secure: true },
+      { forward: "proto=http;proto=https", secure: false },
+      { forward: "proto=https;proto=invalid", secure: true },
+      { forward: "proto=https;proto=", secure: true },
+      { forward: "proto=https;proto= ", secure: true },
+
+      // Valid Forwarded, value is trimmed and quotes are removed.
+      { forward: 'proto="https"', secure: true },
+      { forward: "proto= https ", secure: true },
+      { forward: 'proto= " https " ', secure: true },
+
+      // Proto is found among multiple Forwarded keys, but still only in the
+      // first header.
+      { forward: "for=127.0.0.1;host=test.com;proto=https", secure: true },
+      { forward: "for=127.0.0.1;host=test.com,proto=https" },
+      { forward: "proto=https,for=127.0.0.1;host=test.com", secure: true },
+      { forward: "host=test.com ; proto= https ; for=127.0.0.1", secure: true },
+
+      // Prefer Forwarded over X-Forwarded-Proto.
+      { xForward: "invalid", forward: "proto=https", secure: true },
+      { xForward: "http", forward: "proto=https", secure: true },
+      { xForward: "https", forward: "proto=http", secure: false },
+
+      // Fall back to X-Forwarded-Proto when Forwarded is invalid.
+      { xForward: "https", forward: "proto=invalid", secure: true },
+      { xForward: "https", forward: "proto=", secure: true },
+      { xForward: "https", forward: "proto= ", secure: true },
+
+      // Fall back to req.secure when both headers are invalid.
+      { xForward: "invalid", forward: "proto=invalid" },
+    ]
+
+    tests.forEach((test) => {
+      const headers: Record<string, string | string[]> = {}
+      if (typeof test.xForward !== "undefined") {
+        headers["x-forwarded-proto"] = test.xForward
+      }
+      if (typeof test.forward !== "undefined") {
+        headers["forwarded"] = test.forward
+      }
+      describe(JSON.stringify(headers), () => {
+        ;[true, false].forEach((secure) => {
+          it(secure ? "https" : "http", () => {
+            const req = getMockReq({
+              headers,
+              args: {},
+              secure,
+            })
+            const opts = http.getCookieOptions(req)
+            const expected = typeof test.secure !== "undefined" ? test.secure : secure
+            expect(opts).toEqual(expect.objectContaining({ secure: expected }))
+          })
+        })
+      })
+    })
+  })
+
   describe("getCookieDomain", () => {
     it("should use the proxy domain for the cookie", () => {
       const proxyDomains = ["{{port}}.example.com", "code-{{port}}.test.com"]
@@ -259,6 +381,12 @@ describe("http", () => {
       expect(http.getCookieDomain("code.other.com", ["{{port}}.example.com"])).toBe("code.other.com")
       expect(http.getCookieDomain("8080.example.com", ["{{port}}.{{host}}"])).toBe("8080.example.com")
       expect(http.getCookieDomain("8080.example.com", [])).toBe("8080.example.com")
+    })
+
+    it("should only use a proxy domain the host is on", () => {
+      expect(http.getCookieDomain("vscode.example.com", ["{{port}}.code.example.com"])).toBe("vscode.example.com")
+      expect(http.getCookieDomain("notexample.com", ["{{port}}.example.com"])).toBe("notexample.com")
+      expect(http.getCookieDomain("8080.code.example.com", ["{{port}}.code.example.com"])).toBe("code.example.com")
     })
 
     it("should not set a domain for localhost or IP addresses", () => {

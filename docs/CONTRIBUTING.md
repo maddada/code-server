@@ -61,6 +61,12 @@ install the following dependencies:
 sudo apt-get install build-essential g++ libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev python-is-python3
 ```
 
+On SLES and openSUSE:
+
+```shell
+sudo zypper install gcc gcc-c++ make libX11-devel libxkbfile-devel libsecret-devel krb5-devel python3
+```
+
 These are required by Code. See [their Wiki](https://github.com/microsoft/vscode/wiki/How-to-Contribute#prerequisites)
 for more information.
 
@@ -276,8 +282,6 @@ possibly eliminate our patches. In the meantime, upgrading the Code version
 requires us to ensure that our changes are still applied correctly and work as
 intended. In the future, we'd like to run Code unit tests against our builds to
 ensure that features work as expected.
-
-> We have [extension docs](../ci/README.md) on the CI and build system.
 
 If the functionality you're working on does NOT depend on code from Code, please
 move it out and into code-server.
