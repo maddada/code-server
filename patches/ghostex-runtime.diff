@@ -695,3 +695,24 @@ index 94870809fe7..2f92f7b06fd 100644
      "disturl": "https://nodejs.org/dist",
      "msBuildId": "504318",
      "buildFromSource": true,
+diff --git a/lib/vscode/build/gulpfile.vscode.ts b/lib/vscode/build/gulpfile.vscode.ts
+index e4426991f5c..b085478d371 100644
+--- a/lib/vscode/build/gulpfile.vscode.ts
++++ b/lib/vscode/build/gulpfile.vscode.ts
+@@ -81,12 +81,10 @@ task.task(task.define('core-ci-pr', coreCIOutBuildTask));
+ 
+ task.task(task.define('core-ci', task.series(
+ 	coreCIOutBuildTask,
+-	// Then bundle for shipping (bundles also write NLS files to out-build)
+-	task.parallel(
+-		task.define('esbuild-vscode-min', () => runEsbuildBundle('out-vscode-min', true, true, 'desktop', `${sourceMappingURLBase}/core`)),
+-		task.define('esbuild-vscode-reh-min', () => runEsbuildBundle('out-vscode-reh-min', true, true, 'server', `${sourceMappingURLBase}/core`)),
+-		task.define('esbuild-vscode-reh-web-min', () => runEsbuildBundle('out-vscode-reh-web-min', true, true, 'server-web', `${sourceMappingURLBase}/core`)),
+-	)
++	// Then bundle for shipping (bundles also write NLS files to out-build).
++	// Ghostex: code-server packages only the server-web bundle. Building the desktop and server ones beside it
++	// ran the 16 GB Linux ARM64 runners out of memory.
++	task.define('esbuild-vscode-reh-web-min', () => runEsbuildBundle('out-vscode-reh-web-min', true, true, 'server-web', `${sourceMappingURLBase}/core`)),
+ )));
+ 
+ /**
