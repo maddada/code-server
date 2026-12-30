@@ -77,7 +77,9 @@ export const listen = async (server: http.Server, opts: ListenOptions) => {
  */
 export const createApp = async (args: DefaultedArgs): Promise<App> => {
   const router = express()
-  router.use(compression())
+  if (process.env.GHOSTEX_CODE_SERVER_NO_COMPRESSION !== "1") {
+    router.use(compression())
+  }
 
   const server = args.cert
     ? httpolyglot.createServer(

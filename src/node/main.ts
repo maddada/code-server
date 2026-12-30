@@ -1,8 +1,8 @@
 import { field, logger } from "@coder/logger"
 import { promises as fs } from "fs"
 import http from "http"
-import * as os from "os"
 import * as path from "path"
+import * as url from "url"
 import { Disposable } from "../common/emitter"
 import { generateUuid, plural } from "../common/util"
 import { createApp, ensureAddress } from "./app"
@@ -10,7 +10,7 @@ import { AuthType, DefaultedArgs, Feature, toCodeArgs, UserProvidedArgs } from "
 import { commit, tmpdir, version, vsRootPath } from "./constants"
 import { loadCustomStrings } from "./i18n"
 import { register } from "./routes"
-import { VSCodeModule } from "./routes/vscode"
+import { preloadVSCode, VSCodeModule } from "./routes/vscode"
 import { isDirectory, isFile, isNodeJSErrnoException, open } from "./util"
 import { EditorSessionManagerClient, OpenCommandPipeArgs, sendOpenCommand } from "./vscodeSocket"
 import { linkVSCodeUserConfig } from "./vscodeUserConfig"
@@ -36,12 +36,8 @@ export const runCodeCli = async (args: DefaultedArgs): Promise<void> => {
   try {
     // See vscode.loadVSCode for more on this jank.
     process.env.CODE_SERVER_PARENT_PID = process.pid.toString()
-    let modPath = path.join(vsRootPath, "out/server-main.js")
-    if (os.platform() === "win32") {
-      // On Windows, absolute paths of ESM modules must be a valid file URI.
-      modPath = "file:///" + modPath.replace(/\\/g, "/")
-    }
-    const mod = (await eval(`import("${modPath}")`)) as VSCodeModule
+    const modUrl = url.pathToFileURL(path.join(vsRootPath, "out/server-main.js")).href
+    const mod = (await eval(`import(${JSON.stringify(modUrl)})`)) as VSCodeModule
     const serverModule = await mod.loadCodeWithNls()
     await serverModule.spawnCli(await toCodeArgs(args))
     // Rather than have the caller handle errors and exit, spawnCli will exit
@@ -267,6 +263,10 @@ export const runCodeServer = async (
   const sessionServerAddress = app.editorSessionManagerServer.address()
   if (sessionServerAddress) {
     logger.info(`Session server listening on ${sessionServerAddress.toString()}`)
+  }
+
+  if (process.env.GHOSTEX_CODE_SERVER_PRELOAD_VSCODE === "1") {
+    setImmediate(() => preloadVSCode(args))
   }
 
   if (process.env.EXTENSIONS_GALLERY) {

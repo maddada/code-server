@@ -3,10 +3,10 @@ import * as express from "express"
 import { promises as fs } from "fs"
 import * as http from "http"
 import * as net from "net"
-import * as os from "os"
 import * as path from "path"
+import * as url from "url"
 import { logError } from "../../common/util"
-import { CodeArgs, toCodeArgs } from "../cli"
+import { CodeArgs, DefaultedArgs, toCodeArgs } from "../cli"
 import { isDevMode, vsRootPath } from "../constants"
 import { authenticated, ensureAuthenticated, ensureOrigin, redirect, replaceTemplates, self } from "../http"
 import { SocketProxyProvider } from "../socket"
@@ -110,21 +110,16 @@ export type VSCodeModule = {
 /**
  * Load then create the VS Code server.
  */
-async function loadVSCode(req: express.Request): Promise<IVSCodeServerAPI> {
+async function loadVSCode(args: DefaultedArgs): Promise<IVSCodeServerAPI> {
   // Since server-main.js is an ES module, we have to use `import`.  However,
   // tsc will transpile this to `require` unless we change our module type,
   // which will also require that we switch to ESM, since a hybrid approach
-  // breaks importing `rotating-file-stream` for some reason.  To work around
-  // this, use `eval` for now, but we should consider switching to ESM.
-  let modPath = path.join(vsRootPath, "out/server-main.js")
-  if (os.platform() === "win32") {
-    // On Windows, absolute paths of ESM modules must be a valid file URI.
-    modPath = "file:///" + modPath.replace(/\\/g, "/")
-  }
-  const mod = (await eval(`import("${modPath}")`)) as VSCodeModule
+  // breaks importing `rotating-file-stream` for some reason.
+  const modUrl = url.pathToFileURL(path.join(vsRootPath, "out/server-main.js")).href
+  const mod = (await eval(`import(${JSON.stringify(modUrl)})`)) as VSCodeModule
   const serverModule = await mod.loadCodeWithNls()
   return serverModule.createServer(null, {
-    ...(await toCodeArgs(req.args)),
+    ...(await toCodeArgs(args)),
     "accept-server-license-terms": true,
     // This seems to be used to make the connection token flags optional (when
     // set to 1.63) but we have always included them.
@@ -142,6 +137,29 @@ let vscodeServerPromise: Promise<IVSCodeServerAPI> | undefined
 let vscodeServer: IVSCodeServerAPI | undefined
 
 /**
+ * Start loading the VS Code server in the background so it overlaps with
+ * browser startup and the first request does not wait for module import.
+ */
+export const preloadVSCode = (args: DefaultedArgs): void => {
+  if (vscodeServer || vscodeServerPromise) {
+    return
+  }
+  const promise = loadVSCode(args)
+  vscodeServerPromise = promise
+  promise.then(
+    (server) => {
+      vscodeServer = server
+    },
+    (error) => {
+      if (vscodeServerPromise === promise) {
+        vscodeServerPromise = undefined
+      }
+      logError(logger, "CodeServerRouteWrapper", error)
+    },
+  )
+}
+
+/**
  * Ensure the VS Code server is loaded.
  */
 export const ensureVSCodeLoaded = async (
@@ -153,7 +171,7 @@ export const ensureVSCodeLoaded = async (
     return next()
   }
   if (!vscodeServerPromise) {
-    vscodeServerPromise = loadVSCode(req)
+    vscodeServerPromise = loadVSCode(req.args)
   }
   try {
     vscodeServer = await vscodeServerPromise
@@ -224,7 +242,9 @@ router.get("/", ensureVSCodeLoaded, async (req, res, next) => {
 
   // Store the query parameters so we can use them on the next load.  This
   // also allows users to create functionality around query parameters.
-  await req.settings.write({ query: req.query })
+  if (!req.args["ignore-last-opened"]) {
+    await req.settings.write({ query: req.query })
+  }
 
   next()
 })

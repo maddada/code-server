@@ -73,6 +73,31 @@ async function entry(): Promise<void> {
     return openInExistingInstance(args, socketPath)
   }
 
+  if (process.env.GHOSTEX_CODE_SERVER_NO_WRAPPER === "1") {
+    // When launched via `node --eval "require(process.argv[1])"`, Node leaks
+    // `globalThis.__filename = "[eval]"` into ESM modules (which otherwise
+    // expect `typeof __filename === "undefined"` and fall back to
+    // `import.meta.url`) and leaves `--eval ...` in `process.execArgv`, which
+    // `child_process.fork()` inherits into VS Code's Extension Host and utility
+    // workers. Setting `CODE_SERVER_PARENT_PID` here (after `wrapper` has
+    // already initialized) also keeps VS Code's `server-main.js` patch from
+    // launching a second standalone server on import.
+    const globalObj = globalThis as { __filename?: unknown; __dirname?: unknown }
+    if (globalObj.__filename === "[eval]") {
+      delete globalObj.__filename
+      delete globalObj.__dirname
+    }
+    if (process.execArgv.some((arg) => arg === "-e" || arg === "--eval" || arg.startsWith("--eval="))) {
+      process.execArgv = []
+    }
+    process.env.CODE_SERVER_PARENT_PID = process.pid.toString()
+    process.env.NODE_EXEC_PATH = process.execPath
+    wrapper.preventExit()
+    const server = await runCodeServer(args)
+    wrapper.onDispose(() => server.dispose())
+    return
+  }
+
   return wrapper.start(args)
 }
 
