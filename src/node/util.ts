@@ -52,6 +52,16 @@ export const onLine = (proc: cp.ChildProcess, callback: OnLineCallback): void =>
 export const paths = getEnvPaths()
 
 /**
+ * Whether Ghostex turned on a `GHOSTEX_CODE_SERVER_*` switch. Removes it from
+ * the environment, so terminals in the editor don't inherit it.
+ */
+export const takeSwitch = (name: string): boolean => {
+  const on = process.env[name] === "1"
+  delete process.env[name]
+  return on
+}
+
+/**
  * Gets the config and data paths for the current platform/configuration.
  * On MacOS this function gets the standard XDG directories instead of using the native macOS
  * ones. Most CLIs do this as in practice only GUI apps use the standard macOS directories.

@@ -228,8 +228,8 @@ export class ParentProcess extends Process {
 
   private child?: cp.ChildProcess
   private started?: Promise<void>
-  private readonly logStdoutStream: rfs.RotatingFileStream
-  private readonly logStderrStream: rfs.RotatingFileStream
+  private logStdoutStream?: rfs.RotatingFileStream
+  private logStderrStream?: rfs.RotatingFileStream
 
   protected readonly _onChildMessage = new Emitter<ChildMessage>()
   protected readonly onChildMessage = this._onChildMessage.event
@@ -248,14 +248,6 @@ export class ParentProcess extends Process {
       this.logger.info("Received SIGUSR2; hotswapping")
       this.relaunch()
     })
-
-    const opts = {
-      size: "10M",
-      maxFiles: 10,
-      path: path.join(paths.data, "coder-logs"),
-    }
-    this.logStdoutStream = rfs.createStream("code-server-stdout.log", opts)
-    this.logStderrStream = rfs.createStream("code-server-stderr.log", opts)
 
     this.onDispose(() => this.disposeChild())
 
@@ -309,20 +301,40 @@ export class ParentProcess extends Process {
     return this.started
   }
 
+  private ensureLogStreams(): {
+    stdout: rfs.RotatingFileStream
+    stderr: rfs.RotatingFileStream
+  } {
+    if (!this.logStdoutStream || !this.logStderrStream) {
+      const opts = {
+        size: "10M",
+        maxFiles: 10,
+        path: path.join(paths.data, "coder-logs"),
+      }
+      this.logStdoutStream = rfs.createStream("code-server-stdout.log", opts)
+      this.logStderrStream = rfs.createStream("code-server-stderr.log", opts)
+    }
+    return {
+      stdout: this.logStdoutStream,
+      stderr: this.logStderrStream,
+    }
+  }
+
   private async _start(): Promise<void> {
     const child = this.spawn()
     this.child = child
+    const logStreams = this.ensureLogStreams()
 
     // Log child output to stdout/stderr and to the log directory.
     if (child.stdout) {
       child.stdout.on("data", (data) => {
-        this.logStdoutStream.write(data)
+        logStreams.stdout.write(data)
         process.stdout.write(data)
       })
     }
     if (child.stderr) {
       child.stderr.on("data", (data) => {
-        this.logStderrStream.write(data)
+        logStreams.stderr.write(data)
         process.stderr.write(data)
       })
     }
