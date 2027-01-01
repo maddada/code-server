@@ -1,4 +1,5 @@
 import { logger } from "@coder/logger"
+import { promises as fs } from "fs"
 import { optionDescriptions, parse, readConfigFile, setDefaults, shouldOpenInExistingInstance } from "./cli"
 import { getVersionString, getVersionJsonString } from "./constants"
 import {
@@ -8,6 +9,7 @@ import {
   runCodeCli,
   shouldSpawnCliProcess,
 } from "./main"
+import { paths } from "./util"
 import { isChild, wrapper } from "./wrapper"
 
 async function entry(): Promise<void> {
@@ -93,6 +95,8 @@ async function entry(): Promise<void> {
     process.env.CODE_SERVER_PARENT_PID = process.pid.toString()
     process.env.NODE_EXEC_PATH = process.execPath
     wrapper.preventExit()
+    // The wrapper's log files made this folder; the heartbeat file goes there too.
+    await fs.mkdir(paths.data, { recursive: true })
     const server = await runCodeServer(args)
     wrapper.onDispose(() => server.dispose())
     return
