@@ -8,7 +8,7 @@ import { Disposable } from "../common/emitter"
 import * as util from "../common/util"
 import { DefaultedArgs } from "./cli"
 import { disposer } from "./http"
-import { isNodeJSErrnoException } from "./util"
+import { isNodeJSErrnoException, takeSwitch } from "./util"
 import { EditorSessionManager, makeEditorSessionManagerServer } from "./vscodeSocket"
 import { handleUpgrade } from "./wsRouter"
 
@@ -77,7 +77,7 @@ export const listen = async (server: http.Server, opts: ListenOptions) => {
  */
 export const createApp = async (args: DefaultedArgs): Promise<App> => {
   const router = express()
-  if (process.env.GHOSTEX_CODE_SERVER_NO_COMPRESSION !== "1") {
+  if (!takeSwitch("GHOSTEX_CODE_SERVER_NO_COMPRESSION")) {
     router.use(compression())
   }
 

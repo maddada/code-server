@@ -9,7 +9,7 @@ import {
   runCodeCli,
   shouldSpawnCliProcess,
 } from "./main"
-import { paths } from "./util"
+import { paths, takeSwitch } from "./util"
 import { isChild, wrapper } from "./wrapper"
 
 async function entry(): Promise<void> {
@@ -75,7 +75,7 @@ async function entry(): Promise<void> {
     return openInExistingInstance(args, socketPath)
   }
 
-  if (process.env.GHOSTEX_CODE_SERVER_NO_WRAPPER === "1") {
+  if (takeSwitch("GHOSTEX_CODE_SERVER_NO_WRAPPER")) {
     // When launched via `node --eval "require(process.argv[1])"`, Node leaks
     // `globalThis.__filename = "[eval]"` into ESM modules (which otherwise
     // expect `typeof __filename === "undefined"` and fall back to

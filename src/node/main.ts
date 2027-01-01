@@ -11,7 +11,7 @@ import { commit, tmpdir, version, vsRootPath } from "./constants"
 import { loadCustomStrings } from "./i18n"
 import { register } from "./routes"
 import { preloadVSCode, VSCodeModule } from "./routes/vscode"
-import { isDirectory, isFile, isNodeJSErrnoException, open } from "./util"
+import { isDirectory, isFile, isNodeJSErrnoException, open, takeSwitch } from "./util"
 import { EditorSessionManagerClient, OpenCommandPipeArgs, sendOpenCommand } from "./vscodeSocket"
 import { linkVSCodeUserConfig } from "./vscodeUserConfig"
 import { wrapper } from "./wrapper"
@@ -265,7 +265,7 @@ export const runCodeServer = async (
     logger.info(`Session server listening on ${sessionServerAddress.toString()}`)
   }
 
-  if (process.env.GHOSTEX_CODE_SERVER_PRELOAD_VSCODE === "1") {
+  if (takeSwitch("GHOSTEX_CODE_SERVER_PRELOAD_VSCODE")) {
     setImmediate(() => preloadVSCode(args))
   }
 

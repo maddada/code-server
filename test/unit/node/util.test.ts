@@ -671,3 +671,20 @@ describe("expandTilde", () => {
     expect(util.expandTilde("")).toBe("")
   })
 })
+
+describe("takeSwitch", () => {
+  const name = "GHOSTEX_CODE_SERVER_TEST_SWITCH"
+
+  it("should be on only for 1 and leave nothing in the environment", () => {
+    for (const [value, on] of [
+      ["1", true],
+      ["0", false],
+      ["", false],
+    ] as const) {
+      process.env[name] = value
+      expect(util.takeSwitch(name)).toBe(on)
+      expect(process.env[name]).toBeUndefined()
+    }
+    expect(util.takeSwitch(name)).toBe(false)
+  })
+})
